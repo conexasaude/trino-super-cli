@@ -131,7 +131,10 @@ func normalizeColumns(data []map[string]interface{}, action ActionType) []map[st
 				delete(row, "table_type")
 			}
 			if v, ok := row["table_comment"]; ok {
-				row["Comment"] = v
+				row["Comment"] = ""
+				if v != nil {
+					row["Comment"] = v
+				}
 				delete(row, "table_comment")
 			}
 		}
@@ -143,6 +146,9 @@ func normalizeColumns(data []map[string]interface{}, action ActionType) []map[st
 				delete(row, "Column")
 			}
 			delete(row, "Extra")
+			if row["Comment"] == nil {
+				row["Comment"] = ""
+			}
 		}
 	}
 	return data

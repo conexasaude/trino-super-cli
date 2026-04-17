@@ -216,3 +216,34 @@ func TestNormalizeColumns_ListTablesPreservesComment(t *testing.T) {
 		t.Errorf("row 1 Comment = %v, want empty string", result[1]["Comment"])
 	}
 }
+
+func TestNormalizeColumns_NilCommentBecomesEmpty(t *testing.T) {
+	t.Run("list-tables nil table_comment", func(t *testing.T) {
+		input := []map[string]interface{}{
+			{
+				"table_name":    "users",
+				"table_type":    "BASE TABLE",
+				"table_comment": nil,
+			},
+		}
+		result := normalizeColumns(input, ListTables)
+		if result[0]["Comment"] != "" {
+			t.Errorf("nil table_comment should become empty string, got: %v", result[0]["Comment"])
+		}
+	})
+
+	t.Run("describe nil Comment", func(t *testing.T) {
+		input := []map[string]interface{}{
+			{
+				"Column": "id",
+				"Type":   "integer",
+				"Extra":  "",
+				"Comment": nil,
+			},
+		}
+		result := normalizeColumns(input, Describe)
+		if result[0]["Comment"] != "" {
+			t.Errorf("nil Comment should become empty string, got: %v", result[0]["Comment"])
+		}
+	})
+}
