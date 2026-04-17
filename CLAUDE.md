@@ -27,9 +27,9 @@ tests/
 Go 1.22+: Follow standard conventions
 
 ## Recent Changes
+- 006-list-tables-comment: Added Go 1.22+ + Go standard library only
+- 005-describe-comment-column: Added Go 1.22+ + Go standard library only
 - 004-readme: Added N/A — Markdown documentation only
-- 004-readme: Added N/A — Markdown documentation only
-- 003-cluster-discover: Added Go 1.22+ (existing project) + Go standard library only (fmt, strings, text/tabwriter, encoding/json, io, os)
 
 
 <!-- MANUAL ADDITIONS START -->

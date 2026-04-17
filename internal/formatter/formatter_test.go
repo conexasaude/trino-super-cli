@@ -135,3 +135,40 @@ func TestFormatScrapeJSON(t *testing.T) {
 		t.Errorf("JSON should contain warnings, got: %s", out)
 	}
 }
+
+func TestSortedKeys_CommentLast(t *testing.T) {
+	m := map[string]interface{}{
+		"Comment": "some comment",
+		"Name":    "users",
+		"Type":    "BASE TABLE",
+	}
+	keys := sortedKeys(m)
+
+	// Comment should be the last key
+	if len(keys) != 3 {
+		t.Fatalf("expected 3 keys, got %d: %v", len(keys), keys)
+	}
+	if keys[len(keys)-1] != "Comment" {
+		t.Errorf("Comment should be last key, got order: %v", keys)
+	}
+
+	// Other keys should be alphabetically sorted before Comment
+	if keys[0] != "Name" || keys[1] != "Type" {
+		t.Errorf("keys before Comment should be sorted alphabetically, got: %v", keys)
+	}
+}
+
+func TestSortedKeys_NoComment(t *testing.T) {
+	m := map[string]interface{}{
+		"Catalog": "hive",
+		"Schema":  "default",
+	}
+	keys := sortedKeys(m)
+
+	if len(keys) != 2 {
+		t.Fatalf("expected 2 keys, got %d: %v", len(keys), keys)
+	}
+	if keys[0] != "Catalog" || keys[1] != "Schema" {
+		t.Errorf("keys without Comment should be sorted alphabetically, got: %v", keys)
+	}
+}

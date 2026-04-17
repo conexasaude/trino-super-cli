@@ -52,13 +52,22 @@ func FormatTable(data []map[string]interface{}) string {
 	return strings.TrimRight(buf.String(), "\n")
 }
 
-// sortedKeys returns the keys of a map[string]interface{} in sorted order.
+// sortedKeys returns the keys of a map[string]interface{} in sorted order,
+// with "Comment" placed last.
 func sortedKeys(m map[string]interface{}) []string {
 	keys := make([]string, 0, len(m))
+	var comment bool
 	for k := range m {
+		if k == "Comment" {
+			comment = true
+			continue
+		}
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
+	if comment {
+		keys = append(keys, "Comment")
+	}
 	return keys
 }
 

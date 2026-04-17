@@ -80,7 +80,7 @@ func GenerateSQL(action ActionType, catalog, schema, table string) (string, erro
 		return fmt.Sprintf("SHOW SCHEMAS FROM %s", catalog), nil
 	case ListTables:
 		return fmt.Sprintf(
-			"SELECT table_name, table_type FROM %s.information_schema.tables WHERE table_schema = '%s'",
+			"SELECT table_name, table_type, table_comment FROM %s.information_schema.tables WHERE table_schema = '%s'",
 			catalog, schema,
 		), nil
 	case Describe:
@@ -120,7 +120,7 @@ func ExecuteAction(action ActionType, catalog, schema, table string, client Quer
 func normalizeColumns(data []map[string]interface{}, action ActionType) []map[string]interface{} {
 	switch action {
 	case ListTables:
-		// Rename table_name → Name, table_type → Type
+		// Rename table_name → Name, table_type → Type, table_comment → Comment
 		for _, row := range data {
 			if v, ok := row["table_name"]; ok {
 				row["Name"] = v
@@ -130,16 +130,19 @@ func normalizeColumns(data []map[string]interface{}, action ActionType) []map[st
 				row["Type"] = v
 				delete(row, "table_type")
 			}
+			if v, ok := row["table_comment"]; ok {
+				row["Comment"] = v
+				delete(row, "table_comment")
+			}
 		}
 	case Describe:
-		// Rename Column → Name, Type stays as Type; drop Extra and Comment
+		// Rename Column → Name, Type stays as Type; drop Extra
 		for _, row := range data {
 			if v, ok := row["Column"]; ok {
 				row["Name"] = v
 				delete(row, "Column")
 			}
 			delete(row, "Extra")
-			delete(row, "Comment")
 		}
 	}
 	return data
