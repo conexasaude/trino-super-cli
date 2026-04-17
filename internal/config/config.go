@@ -28,6 +28,7 @@ type Config struct {
 	ConfigFile  string
 	Action      string
 	Table       string
+	Limit       int
 }
 
 // flagsSet tracks which flags were explicitly set by the user.
@@ -79,6 +80,7 @@ func ParseFlags(args []string, stdin io.Reader, helpFunc func()) (*Config, *flag
 	fs.StringVar(&cfg.ConfigFile, "config", "", "Path to config properties file")
 	fs.StringVar(&cfg.Action, "action", "", "Action to execute: list-catalogs, list-schemas, list-tables, describe, scrape")
 	fs.StringVar(&cfg.Table, "table", "", "Table name (required for describe action)")
+	fs.IntVar(&cfg.Limit, "limit", 200, "Maximum number of rows returned by --query (default: 200)")
 
 	if err := fs.Parse(args); err != nil {
 		return nil, nil, err
@@ -241,6 +243,10 @@ func (c *Config) Validate() error {
 
 	if c.Insecure && !c.SSL {
 		fmt.Fprintf(os.Stderr, "Warning: --insecure has no effect without --ssl\n")
+	}
+
+	if c.Limit < 0 {
+		return &UsageError{Message: fmt.Sprintf("--limit must be a non-negative integer, got %d", c.Limit)}
 	}
 
 	return nil

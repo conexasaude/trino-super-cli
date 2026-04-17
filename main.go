@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/lucaspassos/trino-super-cli/internal/action"
 	"github.com/lucaspassos/trino-super-cli/internal/config"
@@ -129,7 +130,8 @@ func runScrape(cfg *config.Config, client *trino.Client) int {
 }
 
 func runQuery(cfg *config.Config, client *trino.Client) int {
-	result, err := client.Execute(cfg.Query)
+	query := applyLimit(cfg.Query, cfg.Limit)
+	result, err := client.Execute(query)
 	if err != nil {
 		switch e := err.(type) {
 		case *trino.UnsupportedStatementError:
@@ -160,6 +162,17 @@ func runQuery(cfg *config.Config, client *trino.Client) int {
 	return 0
 }
 
+// applyLimit appends " LIMIT N" to the query if it does not already contain a LIMIT clause.
+func applyLimit(query string, limit int) string {
+	if limit <= 0 {
+		return query
+	}
+	if strings.Contains(strings.ToUpper(query), "LIMIT") {
+		return query
+	}
+	return query + fmt.Sprintf(" LIMIT %d", limit)
+}
+
 func printHelp() {
 	fmt.Fprint(os.Stderr, `Usage: trino-super-cli [flags]
 
@@ -172,6 +185,7 @@ Required Flags:
 
 Query Flags (mutually exclusive with --action):
   --query STRING     SQL query to execute (or use stdin)
+  --limit INT        Maximum rows returned by --query (default: 200)
 
 Action Flags:
   --action ACTION    Discovery action to execute:

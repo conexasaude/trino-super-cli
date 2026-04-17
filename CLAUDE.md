@@ -27,9 +27,9 @@ tests/
 Go 1.22+: Follow standard conventions
 
 ## Recent Changes
+- 007-query-limit-flag: Added Go 1.22+ + Go standard library only
 - 006-list-tables-comment: Added Go 1.22+ + Go standard library only
 - 005-describe-comment-column: Added Go 1.22+ + Go standard library only
-- 004-readme: Added N/A — Markdown documentation only
 
 
 <!-- MANUAL ADDITIONS START -->

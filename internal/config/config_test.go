@@ -261,3 +261,54 @@ func TestBaseURL_HTTPS(t *testing.T) {
 		t.Errorf("BaseURL() = %q, want %q", got, want)
 	}
 }
+
+func TestParseFlags_LimitDefault(t *testing.T) {
+	args := []string{
+		"--host", "localhost",
+		"--user", "admin",
+		"--password", "secret",
+		"--query", "SELECT 1",
+	}
+	cfg, _, err := ParseFlags(args, nil, nil)
+	if err != nil {
+		t.Fatalf("ParseFlags returned error: %v", err)
+	}
+	if cfg.Limit != 200 {
+		t.Errorf("default Limit = %d, want 200", cfg.Limit)
+	}
+}
+
+func TestParseFlags_LimitCustom(t *testing.T) {
+	args := []string{
+		"--host", "localhost",
+		"--user", "admin",
+		"--password", "secret",
+		"--query", "SELECT 1",
+		"--limit", "50",
+	}
+	cfg, _, err := ParseFlags(args, nil, nil)
+	if err != nil {
+		t.Fatalf("ParseFlags returned error: %v", err)
+	}
+	if cfg.Limit != 50 {
+		t.Errorf("Limit = %d, want 50", cfg.Limit)
+	}
+}
+
+func TestValidate_NegativeLimit(t *testing.T) {
+	cfg := &Config{
+		Host:     "localhost",
+		User:     "admin",
+		Password: "secret",
+		Query:    "SELECT 1",
+		Format:   "json",
+		Limit:    -1,
+	}
+	err := cfg.Validate()
+	if err == nil {
+		t.Fatal("expected error for negative limit")
+	}
+	if !strings.Contains(err.Error(), "--limit") {
+		t.Errorf("error should mention --limit, got: %s", err.Error())
+	}
+}
