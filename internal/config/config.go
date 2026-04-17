@@ -95,8 +95,8 @@ func ParseFlags(args []string, stdin io.Reader, helpFunc func()) (*Config, *flag
 		}
 	}
 
-	// Read query from stdin if --query flag is not provided
-	if cfg.Query == "" && stdin != nil {
+	// Read query from stdin if neither --query nor --action is provided
+	if cfg.Query == "" && cfg.Action == "" && stdin != nil {
 		data, err := io.ReadAll(stdin)
 		if err != nil {
 			return nil, nil, fmt.Errorf("failed to read query from stdin: %w", err)
