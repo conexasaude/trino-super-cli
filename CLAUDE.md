@@ -9,6 +9,7 @@ Auto-generated from all feature plans. Last updated: 2026-04-17
 - N/A (reads from Trino cluster via REST API) (003-cluster-discover)
 - N/A — Markdown documentation only (004-readme)
 - Go 1.25.0 (existing binary, no code changes needed) + None (skill is a documentation/configuration artifact) (008-trino-query-skill)
+- Go 1.25.0 (existing project) + Go toolchain cross-compilation (GOOS/GOARCH) (009-cross-platform-binaries)
 
 - Go 1.22+ + Go standard library only (net/http, (001-trino-cli-connect)
 
@@ -28,9 +29,9 @@ tests/
 Go 1.22+: Follow standard conventions
 
 ## Recent Changes
+- 009-cross-platform-binaries: Added Go 1.25.0 (existing project) + Go toolchain cross-compilation (GOOS/GOARCH)
 - 008-trino-query-skill: Added Go 1.25.0 (existing binary, no code changes needed) + None (skill is a documentation/configuration artifact)
 - 007-query-limit-flag: Added Go 1.22+ + Go standard library only
-- 006-list-tables-comment: Added Go 1.22+ + Go standard library only
 
 
 <!-- MANUAL ADDITIONS START -->

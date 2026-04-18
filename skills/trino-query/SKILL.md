@@ -19,7 +19,15 @@ Before using this skill, the binary must be available:
    ```bash
    make build
    ```
-   This produces `bin/trino-super-cli` in the repository root.
+   This produces `bin/trino-super-cli` for the current platform.
+
+   To build for all platforms (Linux amd64 + Windows amd64):
+   ```bash
+   make build-all
+   ```
+   This produces:
+   - `bin/trino-super-cli-linux-amd64`
+   - `bin/trino-super-cli-windows-amd64.exe`
 
 2. **Or install to PATH** (optional):
    ```bash
