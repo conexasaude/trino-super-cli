@@ -42,6 +42,12 @@ func run() int {
 	}
 
 	// Merge config file values (flags take precedence)
+	// Precedence: flags > environment variables > config file > defaults
+	if err := cfg.MergeFromEnv(fset); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %s\n", err.Error())
+		return 2
+	}
+
 	if err := cfg.MergeFromFile(fset); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %s\n", err.Error())
 		return 2
@@ -215,7 +221,19 @@ Meta Flags:
 Config File:
   Format: key=value properties file (one per line, # comments, blank lines ignored)
   Supported keys: host, port, ssl, insecure, catalog, schema, user, password, format
-  Precedence: CLI flags > config file values > built-in defaults
+  Variable expansion: use ${ENV_VAR} in values to reference environment variables
+  Precedence: CLI flags > environment variables > config file values > built-in defaults
+
+Environment Variables:
+  TRINO_HOST       Trino server hostname
+  TRINO_USER       Username for authentication
+  TRINO_PASSWORD   Password for authentication
+  TRINO_PORT       Trino server port (default: 8080)
+  TRINO_SSL        Use HTTPS: true or false (default: false)
+  TRINO_INSECURE   Skip TLS verification: true or false (default: false)
+  TRINO_CATALOG    Session catalog
+  TRINO_SCHEMA     Session schema
+  TRINO_FORMAT     Output format: table or json
 
 Examples:
   # List all catalogs
@@ -243,5 +261,14 @@ Examples:
   # Query from stdin (pipe)
   echo "SELECT * FROM hive.default.users LIMIT 10" | \
     trino-super-cli --host localhost --user admin --password secret
+
+  # Using environment variables (no flags needed)
+  export TRINO_HOST=localhost TRINO_USER=admin TRINO_PASSWORD=secret
+  trino-super-cli --query "SELECT 1"
+
+  # Config file with variable expansion
+  echo 'host=${TRINO_HOST}' > ~/.config/trino-super-cli/config.properties
+  echo 'user=${TRINO_USER}' >> ~/.config/trino-super-cli/config.properties
+  echo 'password=${TRINO_PASSWORD}' >> ~/.config/trino-super-cli/config.properties
 `)
 }

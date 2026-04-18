@@ -45,6 +45,14 @@ Before using this skill, the binary must be available:
    ssl=true
    ```
 
+4. **Environment variables** (optional, alternative to flags and config file):
+   ```bash
+   export TRINO_HOST=trino.example.com
+   export TRINO_USER=admin
+   export TRINO_PASSWORD=secret
+   ```
+   See [Environment Variables](#environment-variables) for the full list.
+
 **Binary resolution**: Use `./bin/trino-super-cli` if running from the repository root, or `trino-super-cli` if installed on PATH.
 
 ---
@@ -235,7 +243,15 @@ Connection settings can be stored in a config file to avoid passing flags every 
 
 **Supported keys**: `host`, `port`, `ssl`, `insecure`, `catalog`, `schema`, `user`, `password`, `format`
 
-**Precedence**: CLI flags > config file values > built-in defaults
+**Variable expansion**: Use `${ENV_VAR}` in values to reference environment variables:
+
+```properties
+host=${TRINO_HOST}
+user=${TRINO_USER}
+password=${TRINO_PASSWORD}
+```
+
+**Precedence**: CLI flags > environment variables > config file values > built-in defaults
 
 Example:
 ```properties
@@ -248,6 +264,26 @@ user=service_account
 password=vault:trino-service-key
 format=json
 ```
+
+---
+
+## Environment Variables
+
+Connection parameters can be set via `TRINO_*` environment variables, eliminating the need for flags or a config file.
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `TRINO_HOST` | Trino server hostname | |
+| `TRINO_USER` | Username for authentication | |
+| `TRINO_PASSWORD` | Password for authentication | |
+| `TRINO_PORT` | Trino server port | `8080` |
+| `TRINO_SSL` | Use HTTPS (`true`/`false`) | `false` |
+| `TRINO_INSECURE` | Skip TLS verification (`true`/`false`) | `false` |
+| `TRINO_CATALOG` | Session catalog | |
+| `TRINO_SCHEMA` | Session schema | |
+| `TRINO_FORMAT` | Output format (`table`/`json`) | `json` |
+
+Empty environment variables are treated as unset.
 
 ---
 
@@ -294,7 +330,7 @@ Error: action "list-tables" requires --catalog flag
 ```
 
 ```
-Error: missing required flags: --host, --user, --password
+Error: missing required configuration: --host (or TRINO_HOST), --user (or TRINO_USER), --password (or TRINO_PASSWORD)
 Hint: Run 'trino-super-cli --help' for usage information
 ```
 
@@ -347,4 +383,20 @@ trino-super-cli --host trino.example.com --port 8443 --user admin --password sec
 ### Using config file (no flags needed for connection)
 ```bash
 trino-super-cli --query "SELECT COUNT(*) FROM hive.default.orders"
+```
+
+### Using environment variables (no flags needed)
+```bash
+export TRINO_HOST=trino.example.com TRINO_USER=admin TRINO_PASSWORD=secret
+trino-super-cli --query "SELECT 1"
+```
+
+### Config file with variable expansion
+```properties
+# Shared template — credentials come from environment
+host=${TRINO_HOST}
+user=${TRINO_USER}
+password=${TRINO_PASSWORD}
+port=8080
+ssl=true
 ```

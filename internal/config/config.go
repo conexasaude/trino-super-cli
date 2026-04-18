@@ -119,9 +119,84 @@ func DefaultConfigPath() string {
 	return filepath.Join(home, ".config", "trino-super-cli", "config.properties")
 }
 
+// MergeFromEnv reads TRINO_* environment variables and merges them into Config.
+// CLI flags take precedence — env values are only applied for flags not
+// explicitly set by the user. Empty env vars are treated as unset.
+// Fields set from environment variables are marked in flagsSet so that
+// MergeFromFile won't override them (precedence: flags > env > config file).
+func (c *Config) MergeFromEnv(fset *flagsSet) error {
+	if !fset.isSet("host") {
+		if v := os.Getenv("TRINO_HOST"); v != "" {
+			c.Host = v
+			fset.setFlag("host")
+		}
+	}
+	if !fset.isSet("user") {
+		if v := os.Getenv("TRINO_USER"); v != "" {
+			c.User = v
+			fset.setFlag("user")
+		}
+	}
+	if !fset.isSet("password") {
+		if v := os.Getenv("TRINO_PASSWORD"); v != "" {
+			c.Password = v
+			fset.setFlag("password")
+		}
+	}
+	if !fset.isSet("port") {
+		if v := os.Getenv("TRINO_PORT"); v != "" {
+			p, err := strconv.Atoi(v)
+			if err != nil {
+				return fmt.Errorf("invalid port value from TRINO_PORT: %q", v)
+			}
+			c.Port = p
+			fset.setFlag("port")
+		}
+	}
+	if !fset.isSet("ssl") {
+		if v := os.Getenv("TRINO_SSL"); v != "" {
+			b, err := strconv.ParseBool(v)
+			if err != nil {
+				return fmt.Errorf("invalid ssl value from TRINO_SSL: %q (must be true or false)", v)
+			}
+			c.SSL = b
+			fset.setFlag("ssl")
+		}
+	}
+	if !fset.isSet("insecure") {
+		if v := os.Getenv("TRINO_INSECURE"); v != "" {
+			b, err := strconv.ParseBool(v)
+			if err != nil {
+				return fmt.Errorf("invalid insecure value from TRINO_INSECURE: %q (must be true or false)", v)
+			}
+			c.Insecure = b
+			fset.setFlag("insecure")
+		}
+	}
+	if !fset.isSet("catalog") {
+		if v := os.Getenv("TRINO_CATALOG"); v != "" {
+			c.Catalog = v
+			fset.setFlag("catalog")
+		}
+	}
+	if !fset.isSet("schema") {
+		if v := os.Getenv("TRINO_SCHEMA"); v != "" {
+			c.Schema = v
+			fset.setFlag("schema")
+		}
+	}
+	if !fset.isSet("format") {
+		if v := os.Getenv("TRINO_FORMAT"); v != "" {
+			c.Format = v
+			fset.setFlag("format")
+		}
+	}
+	return nil
+}
+
 // MergeFromFile reads the config file and merges its values into Config.
-// CLI flags take precedence — file values are only applied for flags not
-// explicitly set by the user.
+// CLI flags and environment variables take precedence — file values are only
+// applied for fields not already set by the user.
 func (c *Config) MergeFromFile(fset *flagsSet) error {
 	path := c.resolvedConfigPath()
 
@@ -215,16 +290,16 @@ func (c *Config) resolvedConfigPath() string {
 func (c *Config) Validate() error {
 	var missing []string
 	if c.Host == "" {
-		missing = append(missing, "--host")
+		missing = append(missing, "--host (or TRINO_HOST)")
 	}
 	if c.User == "" {
-		missing = append(missing, "--user")
+		missing = append(missing, "--user (or TRINO_USER)")
 	}
 	if c.Password == "" {
-		missing = append(missing, "--password")
+		missing = append(missing, "--password (or TRINO_PASSWORD)")
 	}
 	if len(missing) > 0 {
-		return &UsageError{Message: fmt.Sprintf("missing required flags: %s", strings.Join(missing, ", "))}
+		return &UsageError{Message: fmt.Sprintf("missing required configuration: %s", strings.Join(missing, ", "))}
 	}
 
 	// --action and --query are mutually exclusive

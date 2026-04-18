@@ -111,11 +111,20 @@ func TestValidate_MissingRequiredFlags(t *testing.T) {
 	if !strings.Contains(usageErr.Message, "--host") {
 		t.Errorf("error should mention --host, got %q", usageErr.Message)
 	}
+	if !strings.Contains(usageErr.Message, "TRINO_HOST") {
+		t.Errorf("error should mention TRINO_HOST, got %q", usageErr.Message)
+	}
 	if !strings.Contains(usageErr.Message, "--user") {
 		t.Errorf("error should mention --user, got %q", usageErr.Message)
 	}
+	if !strings.Contains(usageErr.Message, "TRINO_USER") {
+		t.Errorf("error should mention TRINO_USER, got %q", usageErr.Message)
+	}
 	if !strings.Contains(usageErr.Message, "--password") {
 		t.Errorf("error should mention --password, got %q", usageErr.Message)
+	}
+	if !strings.Contains(usageErr.Message, "TRINO_PASSWORD") {
+		t.Errorf("error should mention TRINO_PASSWORD, got %q", usageErr.Message)
 	}
 }
 
@@ -292,6 +301,48 @@ func TestParseFlags_LimitCustom(t *testing.T) {
 	}
 	if cfg.Limit != 50 {
 		t.Errorf("Limit = %d, want 50", cfg.Limit)
+	}
+}
+
+func TestMergeFromEnv_InvalidPort(t *testing.T) {
+	t.Setenv("TRINO_PORT", "notanumber")
+	cfg := &Config{Port: 8080}
+	fset := newFlagsSet()
+
+	err := cfg.MergeFromEnv(fset)
+	if err == nil {
+		t.Fatal("expected error for invalid TRINO_PORT")
+	}
+	if !strings.Contains(err.Error(), "TRINO_PORT") {
+		t.Errorf("error should mention TRINO_PORT, got: %s", err.Error())
+	}
+}
+
+func TestMergeFromEnv_InvalidSSL(t *testing.T) {
+	t.Setenv("TRINO_SSL", "yes")
+	cfg := &Config{}
+	fset := newFlagsSet()
+
+	err := cfg.MergeFromEnv(fset)
+	if err == nil {
+		t.Fatal("expected error for invalid TRINO_SSL")
+	}
+	if !strings.Contains(err.Error(), "TRINO_SSL") {
+		t.Errorf("error should mention TRINO_SSL, got: %s", err.Error())
+	}
+}
+
+func TestMergeFromEnv_InvalidInsecure(t *testing.T) {
+	t.Setenv("TRINO_INSECURE", "maybe")
+	cfg := &Config{}
+	fset := newFlagsSet()
+
+	err := cfg.MergeFromEnv(fset)
+	if err == nil {
+		t.Fatal("expected error for invalid TRINO_INSECURE")
+	}
+	if !strings.Contains(err.Error(), "TRINO_INSECURE") {
+		t.Errorf("error should mention TRINO_INSECURE, got: %s", err.Error())
 	}
 }
 

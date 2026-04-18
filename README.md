@@ -149,7 +149,44 @@ hive
 
 ## Configuration
 
-Create a config file to avoid repeating flags on every command.
+Create a config file or set environment variables to avoid repeating flags on every command.
+
+### Environment Variables
+
+Set `TRINO_*` environment variables for connection parameters:
+
+```bash
+export TRINO_HOST=trino.example.com
+export TRINO_USER=admin
+export TRINO_PASSWORD=secret
+
+# Optional
+export TRINO_PORT=8080
+export TRINO_SSL=true
+export TRINO_INSECURE=false
+export TRINO_CATALOG=hive
+export TRINO_SCHEMA=default
+export TRINO_FORMAT=json
+
+# Now run with zero connection flags
+trino-super-cli --query "SELECT 1"
+```
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `TRINO_HOST` | Trino server hostname | |
+| `TRINO_USER` | Username for authentication | |
+| `TRINO_PASSWORD` | Password for authentication | |
+| `TRINO_PORT` | Trino server port | `8080` |
+| `TRINO_SSL` | Use HTTPS (`true`/`false`) | `false` |
+| `TRINO_INSECURE` | Skip TLS verification (`true`/`false`) | `false` |
+| `TRINO_CATALOG` | Session catalog | |
+| `TRINO_SCHEMA` | Session schema | |
+| `TRINO_FORMAT` | Output format (`table`/`json`) | `json` |
+
+Empty environment variables are treated as unset.
+
+### Config File
 
 **Default location**: `~/.config/trino-super-cli/config.properties`
 
@@ -170,9 +207,20 @@ format=table
 
 **Supported keys**: `host`, `port`, `ssl`, `insecure`, `catalog`, `schema`, `user`, `password`, `format`
 
-**Precedence**: CLI flags > config file values > built-in defaults
+**Variable expansion**: Use `${ENV_VAR}` in values to reference environment variables:
 
-With a config file, commands become much shorter:
+```properties
+host=${TRINO_HOST}
+user=${TRINO_USER}
+password=${TRINO_PASSWORD}
+port=${TRINO_PORT}
+```
+
+This allows sharing a config template across environments where credentials differ.
+
+**Precedence**: CLI flags > environment variables > config file values > built-in defaults
+
+With a config file or environment variables, commands become much shorter:
 
 ```bash
 trino-super-cli --action list-catalogs

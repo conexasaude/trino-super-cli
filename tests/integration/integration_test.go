@@ -86,8 +86,8 @@ func TestMissingFlags(t *testing.T) {
 		t.Errorf("exit code = %d, want 2", cmd.ProcessState.ExitCode())
 	}
 	str := string(output)
-	if !strings.Contains(str, "missing required flags") {
-		t.Errorf("output should mention missing flags, got: %s", str)
+	if !strings.Contains(str, "missing required configuration") {
+		t.Errorf("output should mention missing configuration, got: %s", str)
 	}
 }
 
@@ -625,5 +625,116 @@ func TestDescribeAction(t *testing.T) {
 	}
 	if !strings.Contains(str, "varchar") {
 		t.Errorf("output should contain 'varchar' type, got: %s", str)
+	}
+}
+
+func TestEnvVarConnection(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"id":      "test-query",
+			"columns": []map[string]string{{"name": "result", "type": "integer"}},
+			"data":    [][]interface{}{{float64(42)}},
+			"stats":   map[string]interface{}{"state": "FINISHED"},
+		})
+	}))
+	defer server.Close()
+
+	parsed, _ := url.Parse(server.URL)
+	host := parsed.Hostname()
+	port := parsed.Port()
+
+	cmd := exec.Command(binaryPath, "--query", "SELECT 42")
+	cmd.Env = append(os.Environ(),
+		"TRINO_HOST="+host,
+		"TRINO_PORT="+port,
+		"TRINO_USER=admin",
+		"TRINO_PASSWORD=secret",
+	)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("unexpected error: %v\noutput: %s", err, output)
+	}
+	if cmd.ProcessState.ExitCode() != 0 {
+		t.Errorf("exit code = %d, want 0", cmd.ProcessState.ExitCode())
+	}
+	if !strings.Contains(string(output), "42") {
+		t.Errorf("output should contain '42', got: %s", output)
+	}
+}
+
+func TestEnvVarPrecedence(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Verify the user comes from the CLI flag, not the env var
+		if r.Header.Get("X-Trino-User") != "flag-user" {
+			t.Errorf("X-Trino-User = %q, want flag-user", r.Header.Get("X-Trino-User"))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"id":      "test-query",
+			"columns": []map[string]string{{"name": "result", "type": "integer"}},
+			"data":    [][]interface{}{{float64(1)}},
+			"stats":   map[string]interface{}{"state": "FINISHED"},
+		})
+	}))
+	defer server.Close()
+
+	parsed, _ := url.Parse(server.URL)
+	host := parsed.Hostname()
+	port := parsed.Port()
+
+	cmd := exec.Command(binaryPath,
+		"--user", "flag-user",
+		"--query", "SELECT 1",
+	)
+	cmd.Env = append(os.Environ(),
+		"TRINO_HOST="+host,
+		"TRINO_PORT="+port,
+		"TRINO_USER=env-user",
+		"TRINO_PASSWORD=secret",
+	)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("unexpected error: %v\noutput: %s", err, output)
+	}
+	if !strings.Contains(string(output), "1") {
+		t.Errorf("output should contain '1', got: %s", output)
+	}
+}
+
+func TestConfigFileWithVarExpansion(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"id":      "test-query",
+			"columns": []map[string]string{{"name": "result", "type": "integer"}},
+			"data":    [][]interface{}{{float64(7)}},
+			"stats":   map[string]interface{}{"state": "FINISHED"},
+		})
+	}))
+	defer server.Close()
+
+	parsed, _ := url.Parse(server.URL)
+	host := parsed.Hostname()
+	port := parsed.Port()
+
+	dir := t.TempDir()
+	configPath := dir + "/config.properties"
+	os.WriteFile(configPath, []byte("host=${TEST_EXPAND_HOST}\nport=${TEST_EXPAND_PORT}\nuser=admin\npassword=secret\n"), 0644)
+
+	cmd := exec.Command(binaryPath,
+		"--config", configPath,
+		"--query", "SELECT 7",
+	)
+	cmd.Env = append(os.Environ(),
+		"TEST_EXPAND_HOST="+host,
+		"TEST_EXPAND_PORT="+port,
+	)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("unexpected error: %v\noutput: %s", err, output)
+	}
+	if !strings.Contains(string(output), "7") {
+		t.Errorf("output should contain '7', got: %s", output)
 	}
 }

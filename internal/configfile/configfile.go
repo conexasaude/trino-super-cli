@@ -68,7 +68,7 @@ func ParseFile(path string) (map[string]string, error) {
 		// Split on first =
 		parts := strings.SplitN(trimmed, "=", 2)
 		key := strings.TrimSpace(parts[0])
-		value := strings.TrimSpace(parts[1])
+		value := os.ExpandEnv(strings.TrimSpace(parts[1]))
 
 		// Skip empty values (treated as unset)
 		if value == "" {

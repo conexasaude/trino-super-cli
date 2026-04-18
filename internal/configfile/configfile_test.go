@@ -274,6 +274,66 @@ func TestValidateKeys_UnknownKeyWarning(t *testing.T) {
 	}
 }
 
+func TestParseFile_EnvVarExpansion(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+		envVars map[string]string
+		want    map[string]string
+	}{
+		{
+			name:    "resolves ${VAR} to env value",
+			content: "host=${TEST_TRINO_HOST}\nuser=${TEST_TRINO_USER}",
+			envVars: map[string]string{"TEST_TRINO_HOST": "trino.example.com", "TEST_TRINO_USER": "admin"},
+			want:    map[string]string{"host": "trino.example.com", "user": "admin"},
+		},
+		{
+			name:    "unset ${VAR} resolves to empty (treated as unset)",
+			content: "host=${TEST_TRINO_MISSING_VAR}\nuser=admin",
+			envVars: map[string]string{},
+			want:    map[string]string{"user": "admin"},
+		},
+		{
+			name:    "literal values pass through unchanged",
+			content: "host=trino.example.com\nuser=admin\npassword=secret",
+			envVars: map[string]string{},
+			want:    map[string]string{"host": "trino.example.com", "user": "admin", "password": "secret"},
+		},
+		{
+			name:    "mixed literal and variable values",
+			content: "host=${TEST_TRINO_HOST}\nport=8080\nuser=admin",
+			envVars: map[string]string{"TEST_TRINO_HOST": "trino.prod.com"},
+			want:    map[string]string{"host": "trino.prod.com", "port": "8080", "user": "admin"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for k, v := range tt.envVars {
+				t.Setenv(k, v)
+			}
+
+			dir := t.TempDir()
+			path := filepath.Join(dir, "config.properties")
+			os.WriteFile(path, []byte(tt.content), 0644)
+
+			props, err := ParseFile(path)
+			if err != nil {
+				t.Fatalf("ParseFile returned error: %v", err)
+			}
+
+			for k, v := range tt.want {
+				if props[k] != v {
+					t.Errorf("props[%q] = %q, want %q", k, props[k], v)
+				}
+			}
+			if len(props) != len(tt.want) {
+				t.Errorf("got %d props, want %d", len(props), len(tt.want))
+			}
+		})
+	}
+}
+
 func TestValidateKeys_QueryKeyWarning(t *testing.T) {
 	props := map[string]string{
 		"host":  "localhost",
