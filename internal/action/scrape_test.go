@@ -30,21 +30,21 @@ func TestScrape_SingleCatalogMultipleSchemas(t *testing.T) {
 			"SHOW CATALOGS": {
 				{"Catalog": "hive"},
 			},
-			"SHOW SCHEMAS FROM hive": {
+			`SHOW SCHEMAS FROM "hive"`: {
 				{"Schema": "default"},
 				{"Schema": "raw"},
 			},
-			"SELECT table_name, table_type FROM hive.information_schema.tables WHERE table_schema = 'default'": {
+			`SELECT table_name, table_type FROM "hive".information_schema.tables WHERE table_schema = 'default'`: {
 				{"table_name": "users", "table_type": "TABLE"},
 			},
-			"SELECT table_name, table_type FROM hive.information_schema.tables WHERE table_schema = 'raw'": {
+			`SELECT table_name, table_type FROM "hive".information_schema.tables WHERE table_schema = 'raw'`: {
 				{"table_name": "events", "table_type": "TABLE"},
 			},
-			"SHOW COLUMNS FROM hive.default.users": {
+			`SHOW COLUMNS FROM "hive"."default"."users"`: {
 				{"Column": "id", "Type": "integer"},
 				{"Column": "name", "Type": "varchar"},
 			},
-			"SHOW COLUMNS FROM hive.raw.events": {
+			`SHOW COLUMNS FROM "hive"."raw"."events"`: {
 				{"Column": "data", "Type": "varchar"},
 			},
 		},
@@ -91,13 +91,13 @@ func TestScrape_PermissionErrorContinues(t *testing.T) {
 				{"Catalog": "hive"},
 				{"Catalog": "secret"},
 			},
-			"SHOW SCHEMAS FROM hive": {
+			`SHOW SCHEMAS FROM "hive"`: {
 				{"Schema": "default"},
 			},
-			"SELECT table_name, table_type FROM hive.information_schema.tables WHERE table_schema = 'default'": {},
+			`SELECT table_name, table_type FROM "hive".information_schema.tables WHERE table_schema = 'default'`: {},
 		},
 		errors: map[string]error{
-			"SHOW SCHEMAS FROM secret": &trino.ConnectionError{Err: fmt.Errorf("access denied")},
+			`SHOW SCHEMAS FROM "secret"`: &trino.ConnectionError{Err: fmt.Errorf("access denied")},
 		},
 	}
 
@@ -133,7 +133,7 @@ func TestScrape_EmptyCatalog(t *testing.T) {
 			"SHOW CATALOGS": {
 				{"Catalog": "empty_cat"},
 			},
-			"SHOW SCHEMAS FROM empty_cat": {},
+			`SHOW SCHEMAS FROM "empty_cat"`: {},
 		},
 	}
 

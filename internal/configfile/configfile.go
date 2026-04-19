@@ -29,6 +29,20 @@ var knownKeys = map[string]bool{
 	"user":     true,
 	"password": true,
 	"format":   true,
+	"timeout":  true,
+}
+
+// expandTrinoVars expands ${VAR} references in a string, but only allows
+// TRINO_* prefixed environment variables. Non-TRINO variables produce a
+// warning and are left unexpanded.
+func expandTrinoVars(s string) string {
+	return os.Expand(s, func(key string) string {
+		if strings.HasPrefix(key, "TRINO_") {
+			return os.Getenv(key)
+		}
+		fmt.Fprintf(os.Stderr, "Warning: config file references unsupported variable ${%s}; only TRINO_* variables are allowed\n", key)
+		return "${" + key + "}"
+	})
 }
 
 // ParseFile reads a key=value properties file and returns the parsed properties.
@@ -68,7 +82,7 @@ func ParseFile(path string) (map[string]string, error) {
 		// Split on first =
 		parts := strings.SplitN(trimmed, "=", 2)
 		key := strings.TrimSpace(parts[0])
-		value := os.ExpandEnv(strings.TrimSpace(parts[1]))
+		value := expandTrinoVars(strings.TrimSpace(parts[1]))
 
 		// Skip empty values (treated as unset)
 		if value == "" {

@@ -283,13 +283,13 @@ func TestParseFile_EnvVarExpansion(t *testing.T) {
 	}{
 		{
 			name:    "resolves ${VAR} to env value",
-			content: "host=${TEST_TRINO_HOST}\nuser=${TEST_TRINO_USER}",
-			envVars: map[string]string{"TEST_TRINO_HOST": "trino.example.com", "TEST_TRINO_USER": "admin"},
+			content: "host=${TRINO_HOST}\nuser=${TRINO_USER}",
+			envVars: map[string]string{"TRINO_HOST": "trino.example.com", "TRINO_USER": "admin"},
 			want:    map[string]string{"host": "trino.example.com", "user": "admin"},
 		},
 		{
 			name:    "unset ${VAR} resolves to empty (treated as unset)",
-			content: "host=${TEST_TRINO_MISSING_VAR}\nuser=admin",
+			content: "host=${TRINO_MISSING_VAR}\nuser=admin",
 			envVars: map[string]string{},
 			want:    map[string]string{"user": "admin"},
 		},
@@ -301,8 +301,8 @@ func TestParseFile_EnvVarExpansion(t *testing.T) {
 		},
 		{
 			name:    "mixed literal and variable values",
-			content: "host=${TEST_TRINO_HOST}\nport=8080\nuser=admin",
-			envVars: map[string]string{"TEST_TRINO_HOST": "trino.prod.com"},
+			content: "host=${TRINO_HOST}\nport=8080\nuser=admin",
+			envVars: map[string]string{"TRINO_HOST": "trino.prod.com"},
 			want:    map[string]string{"host": "trino.prod.com", "port": "8080", "user": "admin"},
 		},
 	}

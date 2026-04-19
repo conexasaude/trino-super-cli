@@ -1,6 +1,6 @@
 # trino-super-cli Development Guidelines
 
-Auto-generated from all feature plans. Last updated: 2026-04-17
+Auto-generated from all feature plans. Last updated: 2026-04-18
 
 ## Active Technologies
 - Go 1.22+ (existing project) + Go standard library only (bufio, fmt, os, strconv, strings) (001-trino-cli-connect)
@@ -11,6 +11,7 @@ Auto-generated from all feature plans. Last updated: 2026-04-17
 - Go 1.25.0 (existing binary, no code changes needed) + None (skill is a documentation/configuration artifact) (008-trino-query-skill)
 - Go 1.25.0 (existing project) + Go toolchain cross-compilation (GOOS/GOARCH) (009-cross-platform-binaries)
 - Go 1.25.0 + Go standard library only (os, strconv, strings) (010-env-var-connection)
+- Go 1.25.0 + Go standard library only (fmt, strings, strconv, os, net/http, crypto/tls, encoding/base64, encoding/json, io, bufio, text/tabwriter, regexp) (011-fix-security-vulns)
 
 - Go 1.22+ + Go standard library only (net/http, (001-trino-cli-connect)
 
@@ -30,9 +31,9 @@ tests/
 Go 1.22+: Follow standard conventions
 
 ## Recent Changes
+- 011-fix-security-vulns: Added Go 1.25.0 + Go standard library only (fmt, strings, strconv, os, net/http, crypto/tls, encoding/base64, encoding/json, io, bufio, text/tabwriter, regexp)
 - 010-env-var-connection: Added Go 1.25.0 + Go standard library only (os, strconv, strings)
 - 009-cross-platform-binaries: Added Go 1.25.0 (existing project) + Go toolchain cross-compilation (GOOS/GOARCH)
-- 008-trino-query-skill: Added Go 1.25.0 (existing binary, no code changes needed) + None (skill is a documentation/configuration artifact)
 
 
 <!-- MANUAL ADDITIONS START -->

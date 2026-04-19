@@ -52,7 +52,7 @@ func RunScrape(client QueryExecutor) (*ClusterInventory, error) {
 		catEntry := CatalogEntry{Name: catalogName}
 
 		// Step 2: Get schemas for this catalog
-		schemaRows, err := client.Execute(fmt.Sprintf("SHOW SCHEMAS FROM %s", catalogName))
+		schemaRows, err := client.Execute(fmt.Sprintf("SHOW SCHEMAS FROM %s", quoteIdent(catalogName)))
 		if err != nil {
 			inv.Warnings = append(inv.Warnings, fmt.Sprintf("catalog %s: %v", catalogName, err))
 			inv.Catalogs = append(inv.Catalogs, catEntry)
@@ -65,8 +65,8 @@ func RunScrape(client QueryExecutor) (*ClusterInventory, error) {
 
 			// Step 3: Get tables for this schema
 			tableSQL := fmt.Sprintf(
-				"SELECT table_name, table_type FROM %s.information_schema.tables WHERE table_schema = '%s'",
-				catalogName, schemaName,
+					"SELECT table_name, table_type FROM %s.information_schema.tables WHERE table_schema = %s",
+					quoteIdent(catalogName), quoteLit(schemaName),
 			)
 			tableRows, err := client.Execute(tableSQL)
 			if err != nil {
@@ -81,7 +81,7 @@ func RunScrape(client QueryExecutor) (*ClusterInventory, error) {
 				tableEntry := TableEntry{Name: tableName, Type: tableType}
 
 				// Step 4: Get columns for this table
-				colSQL := fmt.Sprintf("SHOW COLUMNS FROM %s.%s.%s", catalogName, schemaName, tableName)
+				colSQL := fmt.Sprintf("SHOW COLUMNS FROM %s.%s.%s", quoteIdent(catalogName), quoteIdent(schemaName), quoteIdent(tableName))
 				colRows, err := client.Execute(colSQL)
 				if err != nil {
 					inv.Warnings = append(inv.Warnings, fmt.Sprintf("table %s.%s.%s: %v", catalogName, schemaName, tableName, err))

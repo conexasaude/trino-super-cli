@@ -30,7 +30,7 @@ func TestExecute_SinglePage(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "admin", "secret", "", "", false)
+	client := NewClient(server.URL, "admin", "secret", "", "", false, 60)
 	result, err := client.Execute("SELECT name, age FROM users")
 	if err != nil {
 		t.Fatalf("Execute returned error: %v", err)
@@ -77,7 +77,7 @@ func TestExecute_PaginatedResponse(t *testing.T) {
 	defer server.Close()
 	defer server.Close()
 
-	client := NewClient(server.URL, "admin", "secret", "", "", false)
+	client := NewClient(server.URL, "admin", "secret", "", "", false, 60)
 	result, err := client.Execute("SELECT col1 FROM table")
 	if err != nil {
 		t.Fatalf("Execute returned error: %v", err)
@@ -106,7 +106,7 @@ func TestExecute_EmptyResultSet(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "admin", "secret", "", "", false)
+	client := NewClient(server.URL, "admin", "secret", "", "", false, 60)
 	result, err := client.Execute("SELECT name FROM empty_table")
 	if err != nil {
 		t.Fatalf("Execute returned error: %v", err)
@@ -117,7 +117,7 @@ func TestExecute_EmptyResultSet(t *testing.T) {
 }
 
 func TestExecute_DDLRejected(t *testing.T) {
-	client := NewClient("http://localhost:8080", "admin", "secret", "", "", false)
+	client := NewClient("http://localhost:8080", "admin", "secret", "", "", false, 60)
 	_, err := client.Execute("INSERT INTO table VALUES (1)")
 	if err == nil {
 		t.Fatal("expected error for DDL statement")
@@ -136,7 +136,7 @@ func TestExecute_AuthError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "admin", "wrong", "", "", false)
+	client := NewClient(server.URL, "admin", "wrong", "", "", false, 60)
 	_, err := client.Execute("SELECT 1")
 	if err == nil {
 		t.Fatal("expected error for auth failure")
@@ -160,7 +160,7 @@ func TestExecute_QueryError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "admin", "secret", "", "", false)
+	client := NewClient(server.URL, "admin", "secret", "", "", false, 60)
 	_, err := client.Execute("SELEC 1")
 	if err == nil {
 		t.Fatal("expected error for syntax error")
@@ -189,7 +189,7 @@ func TestExecute_CatalogAndSchemaHeaders(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClient(server.URL, "admin", "secret", "hive", "default", false)
+	client := NewClient(server.URL, "admin", "secret", "hive", "default", false, 60)
 	_, err := client.Execute("SELECT 1")
 	if err != nil {
 		t.Fatalf("Execute returned error: %v", err)
@@ -211,5 +211,91 @@ func verifyCommonHeaders(t *testing.T, r *http.Request) {
 	expected := "Basic " + base64.StdEncoding.EncodeToString([]byte("admin:secret"))
 	if auth != expected {
 		t.Errorf("Authorization = %q, want %q", auth, expected)
+	}
+}
+
+func TestIsDDLorDML_TruePositives(t *testing.T) {
+	tests := []struct{ query string }{
+		{"INSERT INTO t VALUES (1)"},
+		{"UPDATE t SET x = 1"},
+		{"DELETE FROM t"},
+		{"CREATE TABLE t (x int)"},
+		{"DROP TABLE t"},
+		{"ALTER TABLE t ADD COLUMN x int"},
+		{"  DELETE FROM t"},
+		{"insert into t values (1)"},
+	}
+	for _, tt := range tests {
+		if !isDDLorDML(tt.query) {
+			t.Errorf("isDDLorDML(%q) = false, want true", tt.query)
+		}
+	}
+}
+
+func TestIsDDLorDML_FalsePositives(t *testing.T) {
+	tests := []struct{ query string }{
+		{"SELECT * FROM deleted_items"},
+		{"SELECT * FROM alter_ego"},
+		{"SELECT * FROM create_date"},
+		{"SELECT * FROM drop_down"},
+		{"SELECT * FROM updates"},
+		{"SELECT * FROM inserted_rows"},
+	}
+	for _, tt := range tests {
+		if isDDLorDML(tt.query) {
+			t.Errorf("isDDLorDML(%q) = true, want false", tt.query)
+		}
+	}
+}
+
+func TestUnsupportedStatementError_EmptyQuery(t *testing.T) {
+	err := &UnsupportedStatementError{Query: ""}
+	msg := err.Error()
+	if msg != "Unsupported statement type: unknown" {
+		t.Errorf("Error() = %q, want %q", msg, "Unsupported statement type: unknown")
+	}
+}
+
+func TestUnsupportedStatementError_WhitespaceQuery(t *testing.T) {
+	err := &UnsupportedStatementError{Query: "   "}
+	msg := err.Error()
+	if msg != "Unsupported statement type: unknown" {
+		t.Errorf("Error() = %q, want %q", msg, "Unsupported statement type: unknown")
+	}
+}
+
+func TestExecute_PaginationLimitExceeded(t *testing.T) {
+	page := 0
+	columns := []Column{{Name: "col1", Type: "varchar"}}
+	var serverURL string
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		resp := StatementResponse{
+			ID:      "paginated-query",
+			NextURI: serverURL + "/v1/statement/next/" + string(rune('0'+page%10)),
+			Columns: columns,
+			Data:    [][]interface{}{{"row"}},
+			Stats:   QueryStats{State: "RUNNING"},
+		}
+		page++
+		json.NewEncoder(w).Encode(resp)
+	}))
+	serverURL = server.URL
+	defer server.Close()
+
+	client := NewClient(server.URL, "admin", "secret", "", "", false, 60)
+	_, err := client.Execute("SELECT col1 FROM huge_table")
+	if err == nil {
+		t.Fatal("expected error when pagination limit exceeded")
+	}
+	if !strings.Contains(err.Error(), "maximum page limit") {
+		t.Errorf("error should mention page limit, got: %s", err.Error())
+	}
+}
+
+func TestNewClient_TimeoutSet(t *testing.T) {
+	client := NewClient("http://localhost:8080", "admin", "secret", "", "", false, 30)
+	if client.httpClient.Timeout != 30e9 { // 30 seconds in nanoseconds
+		t.Errorf("httpClient.Timeout = %v, want 30s", client.httpClient.Timeout)
 	}
 }

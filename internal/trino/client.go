@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // Client is an HTTP client for the Trino REST API.
@@ -21,7 +22,7 @@ type Client struct {
 }
 
 // NewClient creates a new Trino client with the given configuration.
-func NewClient(baseURL, user, password, catalog, schema string, insecure bool) *Client {
+func NewClient(baseURL, user, password, catalog, schema string, insecure bool, timeout int) *Client {
 	transport := &http.Transport{}
 	if insecure {
 		transport.TLSClientConfig = &tls.Config{
@@ -29,14 +30,20 @@ func NewClient(baseURL, user, password, catalog, schema string, insecure bool) *
 		}
 	}
 	return &Client{
-		httpClient: &http.Client{Transport: transport},
-		baseURL:    baseURL,
-		user:       user,
-		password:   password,
-		catalog:    catalog,
-		schema:     schema,
+		httpClient: &http.Client{
+			Transport: transport,
+			Timeout:   time.Duration(timeout) * time.Second,
+		},
+		baseURL:  baseURL,
+		user:     user,
+		password: password,
+		catalog:  catalog,
+		schema:   schema,
 	}
 }
+
+// maxPages is the maximum number of pagination pages to follow before returning an error.
+const maxPages = 1000
 
 // Execute runs a SQL query against Trino and returns the result as JSON-encoded row objects.
 // It follows the paginated nextUri protocol until all results are collected.
@@ -71,7 +78,12 @@ func (c *Client) Execute(query string) ([]map[string]interface{}, error) {
 	allData = append(allData, result.Data...)
 
 	// Follow pagination
+	pageCount := 1
 	for result.NextURI != "" {
+		if pageCount >= maxPages {
+			return nil, fmt.Errorf("result exceeds maximum page limit (%d); use a more specific query to reduce result size", maxPages)
+		}
+		pageCount++
 		req, err := http.NewRequest(http.MethodGet, result.NextURI, nil)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create pagination request: %w", err)
@@ -160,12 +172,20 @@ func mapRows(columns []Column, data [][]interface{}) []map[string]interface{} {
 func isDDLorDML(query string) bool {
 	trimmed := strings.TrimSpace(strings.ToUpper(query))
 	ddlDML := []string{"INSERT", "UPDATE", "DELETE", "CREATE", "DROP", "ALTER"}
-	for _, prefix := range ddlDML {
-		if strings.HasPrefix(trimmed, prefix) {
-			return true
+	for _, kw := range ddlDML {
+		if strings.HasPrefix(trimmed, kw) {
+			rest := trimmed[len(kw):]
+			if rest == "" || !isWordChar(rest[0]) {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+// isWordChar returns true if the byte is a word character (letter, digit, or underscore).
+func isWordChar(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
 }
 
 // ConnectionError represents a connection failure to the Trino server.
@@ -215,6 +235,8 @@ type UnsupportedStatementError struct {
 func (e *UnsupportedStatementError) Error() string {
 	trimmed := strings.TrimSpace(e.Query)
 	parts := strings.Fields(trimmed)
-	stmtType := parts[0]
-	return fmt.Sprintf("Unsupported statement type: %s", strings.ToUpper(stmtType))
+	if len(parts) == 0 {
+		return "Unsupported statement type: unknown"
+	}
+	return fmt.Sprintf("Unsupported statement type: %s", strings.ToUpper(parts[0]))
 }

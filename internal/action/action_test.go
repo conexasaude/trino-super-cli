@@ -5,6 +5,43 @@ import (
 	"testing"
 )
 
+func TestQuoteIdent(t *testing.T) {
+	tests := []struct {
+		input string
+		want  string
+	}{
+		{"hive", `"hive"`},
+		{"public data", `"public data"`},
+		{`test"cat`, `"test""cat"`},
+		{"my; DROP TABLE x;--", `"my; DROP TABLE x;--"`},
+		{"", `""`},
+	}
+	for _, tt := range tests {
+		got := quoteIdent(tt.input)
+		if got != tt.want {
+			t.Errorf("quoteIdent(%q) = %q, want %q", tt.input, got, tt.want)
+		}
+	}
+}
+
+func TestQuoteLit(t *testing.T) {
+	tests := []struct {
+		input string
+		want  string
+	}{
+		{"default", "'default'"},
+		{"it's here", "'it''s here'"},
+		{"", "''"},
+		{"normal_value", "'normal_value'"},
+	}
+	for _, tt := range tests {
+		got := quoteLit(tt.input)
+		if got != tt.want {
+			t.Errorf("quoteLit(%q) = %q, want %q", tt.input, got, tt.want)
+		}
+	}
+}
+
 func TestParseActionType_Valid(t *testing.T) {
 	tests := []struct {
 		input string
@@ -52,8 +89,20 @@ func TestGenerateSQL_ListSchemas(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateSQL returned error: %v", err)
 	}
-	if sql != "SHOW SCHEMAS FROM hive" {
-		t.Errorf("SQL = %q, want %q", sql, "SHOW SCHEMAS FROM hive")
+	want := `SHOW SCHEMAS FROM "hive"`
+	if sql != want {
+		t.Errorf("SQL = %q, want %q", sql, want)
+	}
+}
+
+func TestGenerateSQL_ListSchemas_SpecialChars(t *testing.T) {
+	sql, err := GenerateSQL(ListSchemas, `my; DROP TABLE x;--`, "", "")
+	if err != nil {
+		t.Fatalf("GenerateSQL returned error: %v", err)
+	}
+	want := `SHOW SCHEMAS FROM "my; DROP TABLE x;--"`
+	if sql != want {
+		t.Errorf("SQL = %q, want %q", sql, want)
 	}
 }
 
@@ -62,7 +111,18 @@ func TestGenerateSQL_ListTables(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateSQL returned error: %v", err)
 	}
-	want := "SELECT table_name, table_type, table_comment FROM hive.information_schema.tables WHERE table_schema = 'default'"
+	want := `SELECT table_name, table_type, table_comment FROM "hive".information_schema.tables WHERE table_schema = 'default'`
+	if sql != want {
+		t.Errorf("SQL = %q, want %q", sql, want)
+	}
+}
+
+func TestGenerateSQL_ListTables_SpecialChars(t *testing.T) {
+	sql, err := GenerateSQL(ListTables, "hive", "it's a schema", "")
+	if err != nil {
+		t.Fatalf("GenerateSQL returned error: %v", err)
+	}
+	want := `SELECT table_name, table_type, table_comment FROM "hive".information_schema.tables WHERE table_schema = 'it''s a schema'`
 	if sql != want {
 		t.Errorf("SQL = %q, want %q", sql, want)
 	}
@@ -73,8 +133,9 @@ func TestGenerateSQL_Describe(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateSQL returned error: %v", err)
 	}
-	if sql != "SHOW COLUMNS FROM hive.default.users" {
-		t.Errorf("SQL = %q, want %q", sql, "SHOW COLUMNS FROM hive.default.users")
+	want := `SHOW COLUMNS FROM "hive"."default"."users"`
+	if sql != want {
+		t.Errorf("SQL = %q, want %q", sql, want)
 	}
 }
 

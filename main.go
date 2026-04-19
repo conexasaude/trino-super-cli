@@ -4,7 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"strings"
+	"regexp"
 
 	"github.com/lucaspassos/trino-super-cli/internal/action"
 	"github.com/lucaspassos/trino-super-cli/internal/config"
@@ -72,7 +72,11 @@ func run() int {
 		return 2
 	}
 
-	client := trino.NewClient(cfg.BaseURL(), cfg.User, cfg.Password, cfg.Catalog, cfg.Schema, cfg.Insecure)
+	if cfg.Password != "" && !cfg.SSL {
+		fmt.Fprintf(os.Stderr, "Warning: Sending credentials over unencrypted HTTP connection. Use --ssl to enable encryption.\n")
+	}
+
+	client := trino.NewClient(cfg.BaseURL(), cfg.User, cfg.Password, cfg.Catalog, cfg.Schema, cfg.Insecure, cfg.Timeout)
 
 	// Action mode
 	if cfg.Action != "" {
@@ -168,12 +172,15 @@ func runQuery(cfg *config.Config, client *trino.Client) int {
 	return 0
 }
 
+// limitRegex detects an existing LIMIT clause in a query using word-boundary matching.
+var limitRegex = regexp.MustCompile(`(?i)\bLIMIT\s+\d+`)
+
 // applyLimit appends " LIMIT N" to the query if it does not already contain a LIMIT clause.
 func applyLimit(query string, limit int) string {
 	if limit <= 0 {
 		return query
 	}
-	if strings.Contains(strings.ToUpper(query), "LIMIT") {
+	if limitRegex.MatchString(query) {
 		return query
 	}
 	return query + fmt.Sprintf(" LIMIT %d", limit)
@@ -210,6 +217,7 @@ Optional Flags:
   --ssl              Use HTTPS connection (default: false)
   --insecure         Skip TLS certificate verification (default: false)
   --format STRING    Output format: table or json (default: table for actions, json for --query)
+  --timeout INT      HTTP request timeout in seconds (default: 60)
 
 Configuration:
   --config STRING    Path to config file (default: ~/.config/trino-super-cli/config.properties)
@@ -234,6 +242,7 @@ Environment Variables:
   TRINO_CATALOG    Session catalog
   TRINO_SCHEMA     Session schema
   TRINO_FORMAT     Output format: table or json
+  TRINO_TIMEOUT    HTTP request timeout in seconds (default: 60)
 
 Examples:
   # List all catalogs

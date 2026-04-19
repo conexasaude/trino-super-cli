@@ -5,6 +5,16 @@ import (
 	"strings"
 )
 
+// quoteIdent wraps an SQL identifier in double quotes, escaping embedded double quotes by doubling them.
+func quoteIdent(s string) string {
+	return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
+}
+
+// quoteLit wraps an SQL string literal in single quotes, escaping embedded single quotes by doubling them.
+func quoteLit(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
+}
+
 // ActionType represents a discovery action the CLI can perform.
 type ActionType string
 
@@ -77,14 +87,14 @@ func GenerateSQL(action ActionType, catalog, schema, table string) (string, erro
 	case ListCatalogs:
 		return "SHOW CATALOGS", nil
 	case ListSchemas:
-		return fmt.Sprintf("SHOW SCHEMAS FROM %s", catalog), nil
+		return fmt.Sprintf("SHOW SCHEMAS FROM %s", quoteIdent(catalog)), nil
 	case ListTables:
 		return fmt.Sprintf(
-			"SELECT table_name, table_type, table_comment FROM %s.information_schema.tables WHERE table_schema = '%s'",
-			catalog, schema,
+			"SELECT table_name, table_type, table_comment FROM %s.information_schema.tables WHERE table_schema = %s",
+			quoteIdent(catalog), quoteLit(schema),
 		), nil
 	case Describe:
-		return fmt.Sprintf("SHOW COLUMNS FROM %s.%s.%s", catalog, schema, table), nil
+		return fmt.Sprintf("SHOW COLUMNS FROM %s.%s.%s", quoteIdent(catalog), quoteIdent(schema), quoteIdent(table)), nil
 	default:
 		return "", fmt.Errorf("GenerateSQL not supported for action %q", action)
 	}

@@ -363,3 +363,64 @@ func TestValidate_NegativeLimit(t *testing.T) {
 		t.Errorf("error should mention --limit, got: %s", err.Error())
 	}
 }
+
+func TestParseFlags_TimeoutDefault(t *testing.T) {
+	args := []string{
+		"--host", "localhost",
+		"--user", "admin",
+		"--password", "secret",
+		"--query", "SELECT 1",
+	}
+	cfg, _, err := ParseFlags(args, nil, nil)
+	if err != nil {
+		t.Fatalf("ParseFlags returned error: %v", err)
+	}
+	if cfg.Timeout != 60 {
+		t.Errorf("default Timeout = %d, want 60", cfg.Timeout)
+	}
+}
+
+func TestParseFlags_TimeoutCustom(t *testing.T) {
+	args := []string{
+		"--host", "localhost",
+		"--user", "admin",
+		"--password", "secret",
+		"--query", "SELECT 1",
+		"--timeout", "120",
+	}
+	cfg, _, err := ParseFlags(args, nil, nil)
+	if err != nil {
+		t.Fatalf("ParseFlags returned error: %v", err)
+	}
+	if cfg.Timeout != 120 {
+		t.Errorf("Timeout = %d, want 120", cfg.Timeout)
+	}
+}
+
+func TestMergeFromEnv_Timeout(t *testing.T) {
+	t.Setenv("TRINO_TIMEOUT", "90")
+	cfg := &Config{}
+	fset := newFlagsSet()
+
+	err := cfg.MergeFromEnv(fset)
+	if err != nil {
+		t.Fatalf("MergeFromEnv returned error: %v", err)
+	}
+	if cfg.Timeout != 90 {
+		t.Errorf("Timeout = %d, want 90", cfg.Timeout)
+	}
+}
+
+func TestMergeFromEnv_TimeoutInvalid(t *testing.T) {
+	t.Setenv("TRINO_TIMEOUT", "notanumber")
+	cfg := &Config{}
+	fset := newFlagsSet()
+
+	err := cfg.MergeFromEnv(fset)
+	if err == nil {
+		t.Fatal("expected error for invalid TRINO_TIMEOUT")
+	}
+	if !strings.Contains(err.Error(), "TRINO_TIMEOUT") {
+		t.Errorf("error should mention TRINO_TIMEOUT, got: %s", err.Error())
+	}
+}

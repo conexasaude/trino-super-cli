@@ -29,6 +29,7 @@ type Config struct {
 	Action      string
 	Table       string
 	Limit       int
+	Timeout     int
 }
 
 // flagsSet tracks which flags were explicitly set by the user.
@@ -81,6 +82,7 @@ func ParseFlags(args []string, stdin io.Reader, helpFunc func()) (*Config, *flag
 	fs.StringVar(&cfg.Action, "action", "", "Action to execute: list-catalogs, list-schemas, list-tables, describe, scrape")
 	fs.StringVar(&cfg.Table, "table", "", "Table name (required for describe action)")
 	fs.IntVar(&cfg.Limit, "limit", 200, "Maximum number of rows returned by --query (default: 200)")
+	fs.IntVar(&cfg.Timeout, "timeout", 60, "HTTP request timeout in seconds (default: 60)")
 
 	if err := fs.Parse(args); err != nil {
 		return nil, nil, err
@@ -191,6 +193,16 @@ func (c *Config) MergeFromEnv(fset *flagsSet) error {
 			fset.setFlag("format")
 		}
 	}
+	if !fset.isSet("timeout") {
+		if v := os.Getenv("TRINO_TIMEOUT"); v != "" {
+			t, err := strconv.Atoi(v)
+			if err != nil {
+				return fmt.Errorf("invalid timeout value from TRINO_TIMEOUT: %q", v)
+			}
+			c.Timeout = t
+			fset.setFlag("timeout")
+		}
+	}
 	return nil
 }
 
@@ -265,6 +277,13 @@ func (c *Config) MergeFromFile(fset *flagsSet) error {
 	}
 	if !fset.isSet("format") && props["format"] != "" {
 		c.Format = props["format"]
+	}
+	if !fset.isSet("timeout") && props["timeout"] != "" {
+		if v, err := strconv.Atoi(props["timeout"]); err == nil {
+			c.Timeout = v
+		} else {
+			return fmt.Errorf("invalid timeout value in config file: %q", props["timeout"])
+		}
 	}
 
 	return nil

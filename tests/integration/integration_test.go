@@ -720,15 +720,15 @@ func TestConfigFileWithVarExpansion(t *testing.T) {
 
 	dir := t.TempDir()
 	configPath := dir + "/config.properties"
-	os.WriteFile(configPath, []byte("host=${TEST_EXPAND_HOST}\nport=${TEST_EXPAND_PORT}\nuser=admin\npassword=secret\n"), 0644)
+	os.WriteFile(configPath, []byte("host=${TRINO_HOST}\nport=${TRINO_PORT}\nuser=admin\npassword=secret\n"), 0644)
 
 	cmd := exec.Command(binaryPath,
 		"--config", configPath,
 		"--query", "SELECT 7",
 	)
 	cmd.Env = append(os.Environ(),
-		"TEST_EXPAND_HOST="+host,
-		"TEST_EXPAND_PORT="+port,
+		"TRINO_HOST="+host,
+		"TRINO_PORT="+port,
 	)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
