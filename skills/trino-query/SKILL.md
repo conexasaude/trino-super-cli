@@ -11,49 +11,72 @@ metadata:
 
 Execute SQL queries and discover metadata on Trino clusters using the `trino-super-cli` binary.
 
-## Prerequisites
+## Binary Setup (Automatic)
 
-Before using this skill, the binary must be available:
+**Before executing any query or action**, you MUST ensure the `trino-super-cli` binary is available. Follow these steps in order:
 
-1. **Build from source**:
+### Step 1: Check for the binary
+
+```bash
+test -f ./bin/trino-super-cli && echo "FOUND_LOCAL" || echo "NOT_FOUND_LOCAL"
+which trino-super-cli 2>/dev/null && echo "FOUND_PATH" || echo "NOT_FOUND_PATH"
+```
+
+### Step 2: Determine binary path
+
+- If `FOUND_LOCAL`: use `./bin/trino-super-cli`
+- If `FOUND_PATH` only: use `trino-super-cli` (the PATH-installed version)
+- If neither found: proceed to Step 3
+
+### Step 3: Build the binary (only if not found)
+
+1. **Check Go is installed**:
+   ```bash
+   go version
+   ```
+   If this fails, report the error to the user:
+   > Go is required to build trino-super-cli. Install Go 1.25.0+ from https://go.dev/dl/
+
+2. **Build from source**:
    ```bash
    make build
    ```
-   This produces `bin/trino-super-cli` for the current platform.
+   This produces `./bin/trino-super-cli` for the current platform.
 
-   To build for all platforms (Linux amd64 + Windows amd64):
+3. **Verify the build**:
    ```bash
-   make build-all
+   ./bin/trino-super-cli --version
    ```
-   This produces:
-   - `bin/trino-super-cli-linux-amd64`
-   - `bin/trino-super-cli-windows-amd64.exe`
+   If the build fails, report the full error output to the user and stop. Do not attempt to execute queries.
 
-2. **Or install to PATH** (optional):
-   ```bash
-   make install
-   ```
-   This copies the binary to `/usr/local/bin/trino-super-cli`.
+### Step 4: Use the resolved binary path
 
-3. **Config file** (optional, for default connection settings):
-   Create `~/.config/trino-super-cli/config.properties`:
-   ```properties
-   host=trino.example.com
-   port=8080
-   user=admin
-   password=secret
-   ssl=true
-   ```
+Use `./bin/trino-super-cli` (preferred) or `trino-super-cli` (PATH) for all subsequent commands in this skill.
 
-4. **Environment variables** (optional, alternative to flags and config file):
-   ```bash
-   export TRINO_HOST=trino.example.com
-   export TRINO_USER=admin
-   export TRINO_PASSWORD=secret
-   ```
-   See [Environment Variables](#environment-variables) for the full list.
+---
 
-**Binary resolution**: Use `./bin/trino-super-cli` if running from the repository root, or `trino-super-cli` if installed on PATH.
+## Configuration (Optional)
+
+### Config file
+
+Create `~/.config/trino-super-cli/config.properties` for default connection settings:
+```properties
+host=trino.example.com
+port=8080
+user=admin
+password=secret
+ssl=true
+```
+
+### Environment variables
+
+Alternative to flags and config file:
+```bash
+export TRINO_HOST=trino.example.com
+export TRINO_USER=admin
+export TRINO_PASSWORD=secret
+```
+See [Environment Variables](#environment-variables) for the full list.
 
 ---
 

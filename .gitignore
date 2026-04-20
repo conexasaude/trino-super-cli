@@ -30,3 +30,9 @@ Thumbs.db
 
 # Environment
 .env*
+
+# Claude Code
+.claude/
+
+# Specify tooling (feature.json is tracked, ignore local cache only)
+.specify/cache/
