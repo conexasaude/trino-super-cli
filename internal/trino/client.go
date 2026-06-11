@@ -11,14 +11,20 @@ import (
 	"time"
 )
 
+// TokenRefresher is called by the client when a 401 is received to obtain a fresh token.
+// It returns the new access token or an error.
+type TokenRefresher func() (string, error)
+
 // Client is an HTTP client for the Trino REST API.
 type Client struct {
-	httpClient *http.Client
-	baseURL    string
-	user       string
-	password   string
-	catalog    string
-	schema     string
+	httpClient      *http.Client
+	baseURL         string
+	user            string
+	password        string
+	catalog         string
+	schema          string
+	accessToken     string
+	tokenRefresher  TokenRefresher
 }
 
 // NewClient creates a new Trino client with the given configuration.
@@ -40,6 +46,14 @@ func NewClient(baseURL, user, password, catalog, schema string, insecure bool, t
 		catalog:  catalog,
 		schema:   schema,
 	}
+}
+
+// SetAccessToken configures the client to use OAuth2 Bearer authentication
+// instead of Basic auth. The tokenRefresher is called on a 401 response to
+// obtain a fresh token before retrying once.
+func (c *Client) SetAccessToken(token string, refresher TokenRefresher) {
+	c.accessToken = token
+	c.tokenRefresher = refresher
 }
 
 // maxPages is the maximum number of pagination pages to follow before returning an error.
@@ -68,11 +82,18 @@ func (c *Client) Execute(query string) ([]map[string]interface{}, error) {
 	}
 
 	result, err := c.decodeResponse(resp)
-	if err != nil {
-		resp.Body.Close()
-		return nil, err
-	}
 	resp.Body.Close()
+	if err != nil {
+		// On 401, attempt one silent token refresh and retry.
+		if _, ok := err.(*AuthError); ok && c.tokenRefresher != nil {
+			result, err = c.refreshAndRetry(query)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			return nil, err
+		}
+	}
 
 	var allData [][]interface{}
 	allData = append(allData, result.Data...)
@@ -109,6 +130,7 @@ func (c *Client) Execute(query string) ([]map[string]interface{}, error) {
 }
 
 // decodeResponse reads and validates a Trino HTTP response.
+// It returns a sentinel errUnauthorized on HTTP 401 so callers can attempt a token refresh.
 func (c *Client) decodeResponse(resp *http.Response) (*StatementResponse, error) {
 	if resp.StatusCode == http.StatusUnauthorized {
 		respBody, _ := io.ReadAll(resp.Body)
@@ -129,6 +151,33 @@ func (c *Client) decodeResponse(resp *http.Response) (*StatementResponse, error)
 	return &result, nil
 }
 
+// refreshAndRetry attempts to refresh the OAuth2 token and re-execute the initial POST.
+// Returns the new StatementResponse or an error. Called at most once per Execute invocation.
+func (c *Client) refreshAndRetry(query string) (*StatementResponse, error) {
+	if c.tokenRefresher == nil {
+		return nil, &AuthError{}
+	}
+	newToken, err := c.tokenRefresher()
+	if err != nil {
+		return nil, &AuthError{}
+	}
+	c.accessToken = newToken
+
+	url := c.baseURL + "/v1/statement"
+	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(query))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create retry request: %w", err)
+	}
+	c.setHeaders(req)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, &ConnectionError{Err: err}
+	}
+	defer resp.Body.Close()
+	return c.decodeResponse(resp)
+}
+
 // setHeaders sets the required Trino headers on the request.
 func (c *Client) setHeaders(req *http.Request) {
 	req.Header.Set("Content-Type", "text/plain")
@@ -140,8 +189,12 @@ func (c *Client) setHeaders(req *http.Request) {
 	if c.schema != "" {
 		req.Header.Set("X-Trino-Schema", c.schema)
 	}
-	auth := base64.StdEncoding.EncodeToString([]byte(c.user + ":" + c.password))
-	req.Header.Set("Authorization", "Basic "+auth)
+	if c.accessToken != "" {
+		req.Header.Set("Authorization", "Bearer "+c.accessToken)
+	} else {
+		auth := base64.StdEncoding.EncodeToString([]byte(c.user + ":" + c.password))
+		req.Header.Set("Authorization", "Basic "+auth)
+	}
 }
 
 // mapRows converts positional data arrays into named-key JSON objects.
