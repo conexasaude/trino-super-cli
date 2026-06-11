@@ -424,3 +424,57 @@ func TestMergeFromEnv_TimeoutInvalid(t *testing.T) {
 		t.Errorf("error should mention TRINO_TIMEOUT, got: %s", err.Error())
 	}
 }
+
+func TestMergeFromEnv_OAuth2Keys(t *testing.T) {
+	cfg := &Config{}
+	fset := newFlagsSet()
+
+	t.Setenv("TRINO_AUTH_TYPE", "oauth2")
+	t.Setenv("TRINO_OAUTH2_CLIENT_ID", "envclient")
+	t.Setenv("TRINO_OAUTH2_SCOPES", "openid")
+	t.Setenv("TRINO_OAUTH2_SERVER_URL", "https://auth.env.example.com")
+
+	if err := cfg.MergeFromEnv(fset); err != nil {
+		t.Fatalf("MergeFromEnv: %v", err)
+	}
+	if cfg.OAuth2.AuthType != "oauth2" {
+		t.Errorf("TRINO_AUTH_TYPE = %q, want oauth2", cfg.OAuth2.AuthType)
+	}
+	if cfg.OAuth2.ClientID != "envclient" {
+		t.Errorf("TRINO_OAUTH2_CLIENT_ID = %q", cfg.OAuth2.ClientID)
+	}
+	if cfg.OAuth2.Scopes != "openid" {
+		t.Errorf("TRINO_OAUTH2_SCOPES = %q", cfg.OAuth2.Scopes)
+	}
+	if cfg.OAuth2.AuthorizationServerURL != "https://auth.env.example.com" {
+		t.Errorf("TRINO_OAUTH2_SERVER_URL = %q", cfg.OAuth2.AuthorizationServerURL)
+	}
+}
+
+func TestValidate_OAuth2SkipsUserPassword(t *testing.T) {
+	cfg := &Config{
+		Host:   "trino.example.com",
+		Query:  "SELECT 1",
+		Format: "json",
+		OAuth2: OAuth2Config{AuthType: "oauth2"},
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Errorf("Validate with oauth2 should not require user/password: %v", err)
+	}
+}
+
+func TestValidate_InvalidAuthType(t *testing.T) {
+	cfg := &Config{
+		Host:  "trino.example.com",
+		User:  "admin",
+		Query: "SELECT 1",
+		OAuth2: OAuth2Config{AuthType: "saml"},
+	}
+	err := cfg.Validate()
+	if err == nil {
+		t.Fatal("expected error for invalid auth type")
+	}
+	if !strings.Contains(err.Error(), "unsupported auth type") {
+		t.Errorf("error should mention unsupported auth type, got: %v", err)
+	}
+}

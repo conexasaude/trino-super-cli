@@ -20,16 +20,20 @@ func (e *ParseError) Error() string {
 
 // knownKeys is the set of valid config file property keys.
 var knownKeys = map[string]bool{
-	"host":     true,
-	"port":     true,
-	"ssl":      true,
-	"insecure": true,
-	"catalog":  true,
-	"schema":   true,
-	"user":     true,
-	"password": true,
-	"format":   true,
-	"timeout":  true,
+	"host":                          true,
+	"port":                          true,
+	"ssl":                           true,
+	"insecure":                      true,
+	"catalog":                       true,
+	"schema":                        true,
+	"user":                          true,
+	"password":                      true,
+	"format":                        true,
+	"timeout":                       true,
+	"auth.type":                     true,
+	"oauth2.client-id":              true,
+	"oauth2.scopes":                 true,
+	"oauth2.authorization-server-url": true,
 }
 
 // expandTrinoVars expands ${VAR} references in a string, but only allows

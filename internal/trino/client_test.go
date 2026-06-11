@@ -299,3 +299,105 @@ func TestNewClient_TimeoutSet(t *testing.T) {
 		t.Errorf("httpClient.Timeout = %v, want 30s", client.httpClient.Timeout)
 	}
 }
+
+func TestSetAccessToken_UsesBearerAuth(t *testing.T) {
+	response := StatementResponse{
+		Columns: []Column{{Name: "x", Type: "bigint"}},
+		Data:    [][]interface{}{{float64(1)}},
+		Stats:   QueryStats{State: "FINISHED"},
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth := r.Header.Get("Authorization")
+		if auth != "Bearer mytoken" {
+			t.Errorf("Authorization = %q, want %q", auth, "Bearer mytoken")
+		}
+		json.NewEncoder(w).Encode(response) //nolint:errcheck
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "admin", "", "", "", false, 60)
+	client.SetAccessToken("mytoken", nil)
+	_, err := client.Execute("SELECT 1")
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+}
+
+func TestSetAccessToken_BasicAuthWhenNoToken(t *testing.T) {
+	response := StatementResponse{
+		Columns: []Column{{Name: "x", Type: "bigint"}},
+		Data:    [][]interface{}{{float64(1)}},
+		Stats:   QueryStats{State: "FINISHED"},
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth := r.Header.Get("Authorization")
+		expected := "Basic " + base64.StdEncoding.EncodeToString([]byte("admin:secret"))
+		if auth != expected {
+			t.Errorf("Authorization = %q, want Basic auth", auth)
+		}
+		json.NewEncoder(w).Encode(response) //nolint:errcheck
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "admin", "secret", "", "", false, 60)
+	_, err := client.Execute("SELECT 1")
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+}
+
+func TestExecute_401TriggersRefreshAndRetry(t *testing.T) {
+	attempts := 0
+	refreshCalled := false
+	response := StatementResponse{
+		Columns: []Column{{Name: "x", Type: "bigint"}},
+		Data:    [][]interface{}{{float64(1)}},
+		Stats:   QueryStats{State: "FINISHED"},
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		if attempts == 1 {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		json.NewEncoder(w).Encode(response) //nolint:errcheck
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "admin", "", "", "", false, 60)
+	client.SetAccessToken("expiredtoken", func() (string, error) {
+		refreshCalled = true
+		return "newtoken", nil
+	})
+
+	_, err := client.Execute("SELECT 1")
+	if err != nil {
+		t.Fatalf("Execute after refresh should succeed, got: %v", err)
+	}
+	if !refreshCalled {
+		t.Error("expected tokenRefresher to be called on 401")
+	}
+	if attempts != 2 {
+		t.Errorf("expected 2 attempts (original + retry), got %d", attempts)
+	}
+}
+
+func TestExecute_401AfterRefreshReturnsAuthError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "admin", "", "", "", false, 60)
+	client.SetAccessToken("expiredtoken", func() (string, error) {
+		return "newtoken", nil
+	})
+
+	_, err := client.Execute("SELECT 1")
+	if err == nil {
+		t.Fatal("expected AuthError after double 401")
+	}
+	if _, ok := err.(*AuthError); !ok {
+		t.Errorf("expected *AuthError, got %T: %v", err, err)
+	}
+}

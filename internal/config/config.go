@@ -12,6 +12,16 @@ import (
 	"github.com/lucaspassos/trino-super-cli/internal/configfile"
 )
 
+// OAuth2Config holds OAuth2 authentication settings.
+type OAuth2Config struct {
+	// AuthType is "oauth2" when OAuth2 mode is active; empty means basic auth or no auth.
+	AuthType               string
+	ClientID               string
+	Scopes                 string
+	AuthorizationServerURL string
+	Reauth                 bool
+}
+
 // Config holds all CLI configuration parsed from flags, stdin, and config file.
 type Config struct {
 	Host        string
@@ -30,6 +40,7 @@ type Config struct {
 	Table       string
 	Limit       int
 	Timeout     int
+	OAuth2      OAuth2Config
 }
 
 // flagsSet tracks which flags were explicitly set by the user.
@@ -83,6 +94,8 @@ func ParseFlags(args []string, stdin io.Reader, helpFunc func()) (*Config, *flag
 	fs.StringVar(&cfg.Table, "table", "", "Table name (required for describe action)")
 	fs.IntVar(&cfg.Limit, "limit", 200, "Maximum number of rows returned by --query (default: 200)")
 	fs.IntVar(&cfg.Timeout, "timeout", 60, "HTTP request timeout in seconds (default: 60)")
+	fs.StringVar(&cfg.OAuth2.AuthType, "auth-type", "", "Authentication type (oauth2)")
+	fs.BoolVar(&cfg.OAuth2.Reauth, "reauth", false, "Discard cached OAuth2 token and re-authenticate")
 
 	if err := fs.Parse(args); err != nil {
 		return nil, nil, err
@@ -203,6 +216,21 @@ func (c *Config) MergeFromEnv(fset *flagsSet) error {
 			fset.setFlag("timeout")
 		}
 	}
+	if !fset.isSet("auth-type") {
+		if v := os.Getenv("TRINO_AUTH_TYPE"); v != "" {
+			c.OAuth2.AuthType = v
+			fset.setFlag("auth-type")
+		}
+	}
+	if v := os.Getenv("TRINO_OAUTH2_CLIENT_ID"); v != "" {
+		c.OAuth2.ClientID = v
+	}
+	if v := os.Getenv("TRINO_OAUTH2_SCOPES"); v != "" {
+		c.OAuth2.Scopes = v
+	}
+	if v := os.Getenv("TRINO_OAUTH2_SERVER_URL"); v != "" {
+		c.OAuth2.AuthorizationServerURL = v
+	}
 	return nil
 }
 
@@ -285,6 +313,18 @@ func (c *Config) MergeFromFile(fset *flagsSet) error {
 			return fmt.Errorf("invalid timeout value in config file: %q", props["timeout"])
 		}
 	}
+	if !fset.isSet("auth-type") && props["auth.type"] != "" {
+		c.OAuth2.AuthType = props["auth.type"]
+	}
+	if c.OAuth2.ClientID == "" && props["oauth2.client-id"] != "" {
+		c.OAuth2.ClientID = props["oauth2.client-id"]
+	}
+	if c.OAuth2.Scopes == "" && props["oauth2.scopes"] != "" {
+		c.OAuth2.Scopes = props["oauth2.scopes"]
+	}
+	if c.OAuth2.AuthorizationServerURL == "" && props["oauth2.authorization-server-url"] != "" {
+		c.OAuth2.AuthorizationServerURL = props["oauth2.authorization-server-url"]
+	}
 
 	return nil
 }
@@ -307,15 +347,21 @@ func (c *Config) resolvedConfigPath() string {
 
 // Validate checks that the configuration is valid and returns an error describing what is wrong.
 func (c *Config) Validate() error {
+	if c.OAuth2.AuthType != "" && c.OAuth2.AuthType != "oauth2" {
+		return &UsageError{Message: fmt.Sprintf("unsupported auth type %q: supported values are \"oauth2\"", c.OAuth2.AuthType)}
+	}
+
 	var missing []string
 	if c.Host == "" {
 		missing = append(missing, "--host (or TRINO_HOST)")
 	}
-	if c.User == "" {
-		missing = append(missing, "--user (or TRINO_USER)")
-	}
-	if c.Password == "" {
-		missing = append(missing, "--password (or TRINO_PASSWORD)")
+	if c.OAuth2.AuthType != "oauth2" {
+		if c.User == "" {
+			missing = append(missing, "--user (or TRINO_USER)")
+		}
+		if c.Password == "" {
+			missing = append(missing, "--password (or TRINO_PASSWORD)")
+		}
 	}
 	if len(missing) > 0 {
 		return &UsageError{Message: fmt.Sprintf("missing required configuration: %s", strings.Join(missing, ", "))}

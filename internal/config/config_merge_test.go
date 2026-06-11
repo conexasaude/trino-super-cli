@@ -420,3 +420,50 @@ func TestDefaultConfigPath(t *testing.T) {
 		t.Errorf("path should contain .config/trino-super-cli/config.properties, got: %s", path)
 	}
 }
+
+func TestMergeFromFile_OAuth2Keys(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.properties")
+	os.WriteFile(path, []byte(
+		"auth.type=oauth2\n"+
+			"oauth2.client-id=myclient\n"+
+			"oauth2.scopes=openid profile\n"+
+			"oauth2.authorization-server-url=https://auth.example.com\n"+
+			"host=trino.example.com\n",
+	), 0644)
+
+	cfg := &Config{ConfigFile: path}
+	fset := newFlagsSet()
+	if err := cfg.MergeFromFile(fset); err != nil {
+		t.Fatalf("MergeFromFile: %v", err)
+	}
+	if cfg.OAuth2.AuthType != "oauth2" {
+		t.Errorf("auth.type = %q, want oauth2", cfg.OAuth2.AuthType)
+	}
+	if cfg.OAuth2.ClientID != "myclient" {
+		t.Errorf("oauth2.client-id = %q, want myclient", cfg.OAuth2.ClientID)
+	}
+	if cfg.OAuth2.Scopes != "openid profile" {
+		t.Errorf("oauth2.scopes = %q, want 'openid profile'", cfg.OAuth2.Scopes)
+	}
+	if cfg.OAuth2.AuthorizationServerURL != "https://auth.example.com" {
+		t.Errorf("oauth2.authorization-server-url = %q", cfg.OAuth2.AuthorizationServerURL)
+	}
+}
+
+func TestMergeFromFile_OAuth2_FlagTakesPrecedence(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.properties")
+	os.WriteFile(path, []byte("auth.type=oauth2\nhost=trino.example.com\n"), 0644)
+
+	cfg := &Config{ConfigFile: path}
+	fset := newFlagsSet()
+	fset.setFlag("auth-type") // flag was explicitly set
+	if err := cfg.MergeFromFile(fset); err != nil {
+		t.Fatalf("MergeFromFile: %v", err)
+	}
+	// File value must NOT override explicitly set flag (which is empty string = basic auth)
+	if cfg.OAuth2.AuthType != "" {
+		t.Errorf("expected auth-type to remain empty when flag was set, got %q", cfg.OAuth2.AuthType)
+	}
+}

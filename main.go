@@ -9,6 +9,7 @@ import (
 	"github.com/lucaspassos/trino-super-cli/internal/action"
 	"github.com/lucaspassos/trino-super-cli/internal/config"
 	"github.com/lucaspassos/trino-super-cli/internal/formatter"
+	oauth2pkg "github.com/lucaspassos/trino-super-cli/internal/oauth2"
 	"github.com/lucaspassos/trino-super-cli/internal/trino"
 	"github.com/lucaspassos/trino-super-cli/internal/version"
 )
@@ -77,6 +78,26 @@ func run() int {
 	}
 
 	client := trino.NewClient(cfg.BaseURL(), cfg.User, cfg.Password, cfg.Catalog, cfg.Schema, cfg.Insecure, cfg.Timeout)
+
+	if cfg.OAuth2.AuthType == "oauth2" {
+		if cfg.OAuth2.Reauth {
+			oauth2pkg.DeleteToken(cfg.Host, cfg.Port) //nolint:errcheck
+		}
+		oauth2Cfg := &oauth2pkg.Config{
+			ClientID:               cfg.OAuth2.ClientID,
+			Scopes:                 cfg.OAuth2.Scopes,
+			AuthorizationServerURL: cfg.OAuth2.AuthorizationServerURL,
+			Host:                   cfg.Host,
+			Port:                   cfg.Port,
+		}
+		accessToken, err := oauth2pkg.Authenticate(oauth2Cfg)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: OAuth2 authentication failed: %s\n", err.Error())
+			fmt.Fprintf(os.Stderr, "Hint: Verify your OAuth2 configuration or run with --reauth to force re-authentication\n")
+			return 1
+		}
+		client.SetAccessToken(accessToken, oauth2pkg.NewRefresher(oauth2Cfg))
+	}
 
 	// Action mode
 	if cfg.Action != "" {
@@ -222,27 +243,36 @@ Optional Flags:
 Configuration:
   --config STRING    Path to config file (default: ~/.config/trino-super-cli/config.properties)
 
+Authentication Flags:
+  --auth-type STRING Authentication type: oauth2 (default: basic auth with --user/--password)
+  --reauth           Discard cached OAuth2 token and force re-authentication
+
 Meta Flags:
   --help             Show this help message
   --version          Show version information
 
 Config File:
   Format: key=value properties file (one per line, # comments, blank lines ignored)
-  Supported keys: host, port, ssl, insecure, catalog, schema, user, password, format
+  Supported keys: host, port, ssl, insecure, catalog, schema, user, password, format,
+                  auth.type, oauth2.client-id, oauth2.scopes, oauth2.authorization-server-url
   Variable expansion: use ${ENV_VAR} in values to reference environment variables
   Precedence: CLI flags > environment variables > config file values > built-in defaults
 
 Environment Variables:
-  TRINO_HOST       Trino server hostname
-  TRINO_USER       Username for authentication
-  TRINO_PASSWORD   Password for authentication
-  TRINO_PORT       Trino server port (default: 8080)
-  TRINO_SSL        Use HTTPS: true or false (default: false)
-  TRINO_INSECURE   Skip TLS verification: true or false (default: false)
-  TRINO_CATALOG    Session catalog
-  TRINO_SCHEMA     Session schema
-  TRINO_FORMAT     Output format: table or json
-  TRINO_TIMEOUT    HTTP request timeout in seconds (default: 60)
+  TRINO_HOST                 Trino server hostname
+  TRINO_USER                 Username for authentication (not needed for oauth2)
+  TRINO_PASSWORD             Password for authentication (not needed for oauth2)
+  TRINO_PORT                 Trino server port (default: 8080)
+  TRINO_SSL                  Use HTTPS: true or false (default: false)
+  TRINO_INSECURE             Skip TLS verification: true or false (default: false)
+  TRINO_CATALOG              Session catalog
+  TRINO_SCHEMA               Session schema
+  TRINO_FORMAT               Output format: table or json
+  TRINO_TIMEOUT              HTTP request timeout in seconds (default: 60)
+  TRINO_AUTH_TYPE            Authentication type: oauth2
+  TRINO_OAUTH2_CLIENT_ID     OAuth2 client ID
+  TRINO_OAUTH2_SCOPES        OAuth2 scopes (space-separated)
+  TRINO_OAUTH2_SERVER_URL    OAuth2 authorization server base URL
 
 Examples:
   # List all catalogs
@@ -279,5 +309,18 @@ Examples:
   echo 'host=${TRINO_HOST}' > ~/.config/trino-super-cli/config.properties
   echo 'user=${TRINO_USER}' >> ~/.config/trino-super-cli/config.properties
   echo 'password=${TRINO_PASSWORD}' >> ~/.config/trino-super-cli/config.properties
+
+  # OAuth2 authentication (opens browser for login)
+  trino-super-cli --host trino.example.com --port 443 --ssl \
+    --auth-type oauth2 --query "SELECT 1"
+
+  # OAuth2 via config file
+  # ~/.config/trino-super-cli/config.properties:
+  #   auth.type=oauth2
+  #   oauth2.authorization-server-url=https://auth.example.com
+  trino-super-cli --host trino.example.com --query "SELECT 1"
+
+  # Force re-authentication (discard cached token)
+  trino-super-cli --auth-type oauth2 --reauth --query "SELECT 1"
 `)
 }
